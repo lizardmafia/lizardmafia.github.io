@@ -117,10 +117,7 @@ async function main() {
   }
   await load_script('src/firmware/impl.js');
   await load_script('src/webkit/arw.js');
-  const bootScript = /(?:\?|&)(?:full|debug|slow)=0\b/.test(window.location.search)
- ? 'src/native/boot.original.js'
- : 'src/native/boot.fast.js';
- await load_script(bootScript);
+  await load_script('src/native/boot.fast.js');
   await load_script('src/native/rop.js');
   await load_script('src/native/call.js');
   await load_script('src/native/arena.js');
