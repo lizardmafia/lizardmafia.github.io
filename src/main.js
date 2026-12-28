@@ -1,16 +1,44 @@
+//#region Safe logging (werkt ook vóór logger.init)
+function safe_log(level, msg) {
+  try {
+    if (typeof logger !== 'undefined' && logger && typeof logger[level] === 'function') {
+      logger[level](msg);
+      return;
+    }
+  } catch (e) {}
+  try {
+    if (level === 'error') console.error('[elnino]', msg);
+    else if (level === 'warn') console.warn('[elnino]', msg);
+    else console.log('[elnino]', msg);
+  } catch (e) {}
+}
+//#endregion
+
+//#region URL param: retry-state reset
+try {
+  const _params = new URLSearchParams(window.location.search);
+  if (_params.get('resetretry') === '1') {
+    try {
+      localStorage.removeItem('elnino_retry_state_v1');
+      localStorage.removeItem('elnino_heap_salt_v1');
+    } catch (e) {}
+  }
+} catch (e) {}
+//#endregion
+
 //#region Errors
 window.onerror = function (message, source, line, column, error) {
   let msg = message;
   if (error && error.stack) { msg += `\n${error.stack}`; }
   else { msg += `\n@${source}:${line}:${column}`; }
-  logger.error(msg);
+  safe_log('error', msg);
   return true;
 };
 window.onunhandledrejection = function (event) {
   const err = event.reason;
   let msg = err && err.message ? err.message : String(err);
   if (err && err.stack) { msg += `\n${err.stack}`; }
-  logger.error(msg);
+  safe_log('error', msg);
 };
 //#endregion
 
@@ -73,18 +101,25 @@ function clear_browser_state() {
 function soft_reset_and_retry(reason) {
   const st = read_retry_state();
   if (st.attempts >= MAX_ATTEMPTS) {
-    logger.error(`Retry limit reached (${MAX_ATTEMPTS}). Restart the PS5 and clear browser data.`);
+    safe_log('error', `Retry limit reached (${MAX_ATTEMPTS}). Restart the PS5 or open with ?resetretry=1.`);
     return false;
   }
-  logger.info(`Attempt ${st.attempts + 1}/${MAX_ATTEMPTS} failed: ${reason}`);
+  safe_log('info', `Attempt ${st.attempts + 1}/${MAX_ATTEMPTS} failed: ${reason}`);
   bump_salt();
   clear_browser_state();
   next_attempt();
+  // Navigate to the same URL with a timestamp param so the page reloads fresh.
   try {
-    window.location.href = 'about:blank';
-    setTimeout(() => { window.location.href = window.location.href; }, 500);
-  } catch (e) {}
-  setTimeout(() => { window.location.reload(); }, 800);
+    const url = new URL(window.location.href);
+    url.searchParams.set('_r', String(Date.now()));
+    if (typeof window.location.replace === 'function') {
+      window.location.replace(url.toString());
+    } else {
+      window.location.href = url.toString();
+    }
+  } catch (e) {
+    try { window.location.reload(); } catch (e2) {}
+  }
   return true;
 }
 //#endregion
@@ -148,12 +183,12 @@ async function wait_for_elfldr(timeout_ms) {
   while (Date.now() - start < timeout_ms) {
     attempts++;
     if (await probe_elfldr_once()) {
-      logger.info(`elfldr bereikbaar na ${Date.now() - start} ms (poging ${attempts})`);
+      safe_log('info', `elfldr bereikbaar na ${Date.now() - start} ms (poging ${attempts})`);
       return true;
     }
     await sleep(100);
   }
-  logger.info(`elfldr niet bereikbaar binnen ${timeout_ms} ms (${attempts} pogingen)`);
+  safe_log('info', `elfldr niet bereikbaar binnen ${timeout_ms} ms (${attempts} pogingen)`);
   return false;
 }
 //#endregion
@@ -163,6 +198,21 @@ async function main_once() {
   await load_script('src/core.js');
   logger.init();
   version.init();
+
+  // Zet direct een status zodat de gebruiker ziet dat er iets gebeurt.
+  set_status('ElNino laden…');
+
+  // Retry-state check NA logger.init — dit was de bug in de vorige versie.
+  const st = read_retry_state();
+  if (st.attempts >= MAX_ATTEMPTS) {
+    logger.error(`Retry limit (${MAX_ATTEMPTS}) reached. Restart de PS5 of open met ?resetretry=1.`);
+    set_status('Retry limit reached');
+    return false;
+  }
+  if (st.attempts > 0) {
+    logger.info(`Resuming retry: attempt ${st.attempts + 1}/${MAX_ATTEMPTS} (salt=${get_salt()})`);
+  }
+
   await load_script('src/firmware/supported.js');
   if (version.console !== 5) throw new Error(`Unsupported console ${version.console}`);
   const fw_supported = typeof SUPPORTED_FIRMWARES !== 'undefined' && SUPPORTED_FIRMWARES.indexOf(FW_VERSION) !== -1;
@@ -175,6 +225,8 @@ async function main_once() {
     return false;
   }
   logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
+  set_status(`Firmware ${FW_VERSION} — chain loopt…`);
+
   await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
     throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
@@ -197,19 +249,23 @@ async function main_once() {
   await load_script('src/native/arena.js');
   await load_script('src/userland.js');
   await load_script('src/webkit/fontranges-entry.js');
+  set_status('Chain actief — wachten op verdict…');
   const result = await fontranges_main();
   if (!result.ok) {
     logger.error(`verdict: ${result.verdict}`);
+    set_status(`Chain faalde: ${result.verdict}`);
     return false;
   }
   show_success();
   logger.info(`pid = ${result.verdict}`);
+  set_status('Jailbroken — elfldr zoeken…');
 
   logger.info('');
   logger.info('=== Jailbreak geslaagd — wachten op elfldr (max 10 s) ===');
   const elfldr_ok = await wait_for_elfldr(ELFLDR_MAX_WAIT_MS);
   if (!elfldr_ok) {
     logger.error('elfldr niet bereikbaar binnen 10 s — autoload afgebroken.');
+    set_status('elfldr niet bereikbaar');
     return false;
   }
   try {
@@ -217,6 +273,7 @@ async function main_once() {
     const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
     logger.info('=== Loading PS5 Payload Manager v0.6.6 now… ===');
     logger.info(`via elfldr: ${dest}`);
+    set_status('Payload Manager laden…');
     window.location.href = dest;
   } catch (e) {
     logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
@@ -226,10 +283,6 @@ async function main_once() {
 }
 
 async function main() {
-  const st = read_retry_state();
-  if (st.attempts > 0 && st.attempts < MAX_ATTEMPTS) {
-    logger.info(`Resuming retry: attempt ${st.attempts + 1}/${MAX_ATTEMPTS}`);
-  }
   try {
     const ok = await main_once();
     if (ok) {
@@ -238,7 +291,7 @@ async function main() {
     }
     soft_reset_and_retry('chain returned failure');
   } catch (e) {
-    logger.error((e && e.stack) || e);
+    safe_log('error', (e && e.stack) || e);
     soft_reset_and_retry('exception during chain');
   }
 }
@@ -262,7 +315,7 @@ function show_success() {
   try {
     const el = document.getElementById('success-banner');
     if (el) {
-      el.textContent = 'Jailbreak complete! ElNino rode the wave all the way in — your PS5 is yours now. Go have some fun.';
+      el.textContent = '🏄 Jailbreak complete! ElNino rode the wave all the way in — your PS5 is yours now. Go have some fun. 🤙';
       el.hidden = false;
     }
     set_status('Jailbroken');
@@ -271,6 +324,6 @@ function show_success() {
 //#endregion
 
 main().catch((error) => {
-  logger.error((error && error.stack) || error);
+  safe_log('error', (error && error.stack) || error);
   soft_reset_and_retry('top-level catch');
 });
