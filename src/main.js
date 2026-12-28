@@ -27,24 +27,7 @@ window.onunhandledrejection = function (event) {
 
 //#region Loader
 const LOAD_TIMEOUT_MS = 4000;
-// Per-boot cache tag, NOT Date.now(): a retry must be served from cache or the
-// 10 s budget is spent before the chain starts. Bumped only on a fresh page.
-const CACHE_TAG = (function () {
-  let t = sessionStorage.getItem('eln.tag');
-  if (!t) {
-    t = String(Date.now());
-    sessionStorage.setItem('eln.tag', t);
-  }
-  return t;
-})();
-
-const T_BUDGET_MS = 10000;
-const T_START = performance.now();
-const elapsed = () => performance.now() - T_START;
-const ATTEMPT_CAP = 4;
-let attempt_no = Number(sessionStorage.getItem('eln.attempt') || 0);
-
-const PAYLOAD_URL = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+const CACHE_TAG = String(Date.now());
 
 // Base URL for the rest of the src/ chain. Derived from where main.js itself
 // was loaded from, so if index.html fell back to the GitHub Pages copy of
@@ -52,6 +35,8 @@ const PAYLOAD_URL = 'https://raw.githubusercontent.com/BreadJS/elnino/main/paylo
 // the (possibly broken) host the page is served on.
 const CHAIN_BASE = (function () {
   const self = document.currentScript && document.currentScript.src;
+  // Strip the trailing "src/main.js" (and any query string) to get the root
+  // that contains the src/ directory.
   const m = self && self.match(/^(.*\/)src\/main\.js(?:\?.*)?$/);
   return m ? m[1] : '';
 })();
@@ -89,88 +74,6 @@ function load_script(src) {
 }
 //#endregion
 
-//#region Retry
-// Failure classes and how each is recovered. 0 reloads = cheap in-page retry.
-// 2 = give up after the second, because a reload cannot respawn SceNKWebProcess.
-const CLASS_RELOAD = { E_WK: 1, E_HEAP: 1, E_OFF: 1, E_OBS: 2, E_SLIDE: 0, E_LOAD: 0 };
-
-// Verdict string -> class. The chain settles with a verdict rather than throwing,
-// so this is what makes the retry layer engage on real failures.
-function classify(verdict) {
-  const v = String(verdict || '');
-  if (v.includes('no-observer-client')) return 'E_OBS';
-  if (v.includes('TIMEOUT')) return 'E_WALL';
-  if (/^INVALID_|^BAD_|MISMATCH|DRIFT|CONTENT_PRE|_PRE_/.test(v)) return 'E_OFF';
-  if (/^no-|RECLAIM_MISS|NO_TARGET|CLEANUP_UNSAFE|EXCEPTION_SAFE|NO_EARLY_PLAN|NO_THENABLE/.test(v)) return 'E_HEAP';
-  return 'E_WK';
-}
-
-function bail(code) {
-  logger.error(`bail ${code} after ${elapsed().toFixed(0)} ms`);
-  try {
-    const el = document.getElementById('restart-banner');
-    if (el) el.hidden = false;
-  } catch (ignore) {}
-  set_status('Failed — restart the PS5');
-}
-
-async function attempt(fn) {
-  if (elapsed() > T_BUDGET_MS) return bail('E_WALL');
-  if (attempt_no >= ATTEMPT_CAP) return bail('E_CAP');
-
-  const n = ++attempt_no;
-  sessionStorage.setItem('eln.attempt', String(n));
-  logger.info(`attempt ${n}/${ATTEMPT_CAP} @${elapsed().toFixed(0)} ms`);
-
-  try {
-    const r = await fn();
-    sessionStorage.setItem('eln.attempt', '0');
-    return r;
-  } catch (e) {
-    const code = (e && e.code) || 'E_GEN';
-    logger.error(`${code} @${elapsed().toFixed(0)} ms: ${(e && e.message) || e}`);
-
-    if (code === 'E_OFF') {
-      for (let i = sessionStorage.length - 1; i >= 0; i--) {
-        const k = sessionStorage.key(i);
-        if (k && k.startsWith('eln.p.')) sessionStorage.removeItem(k);
-      }
-    }
-
-    if ((CLASS_RELOAD[code] ?? 1) === 0) return attempt(fn);
-    if (code === 'E_OBS' && n >= 2) return bail('E_OBS');
-    if (code === 'E_WALL') return bail('E_WALL');
-
-    await new Promise((r) => setTimeout(r, code === 'E_OBS' ? 250 : 60));
-    location.replace(`${location.pathname}?r=${n}`);
-  }
-}
-//#endregion
-
-//#region Payload
-async function fetch_payload(url) {
-  const r = await fetch(url, { cache: 'force-cache' });
-  if (!r.ok) throw Object.assign(new Error(`payload ${r.status}`), { code: 'E_LOAD' });
-  return r.arrayBuffer();
-}
-
-// Chain is done and elfldr is up on 127.0.0.1:9021. A TOP-LEVEL NAVIGATION to
-// elfldr's ?uri endpoint (NOT XHR -- a navigation to http://127.0.0.1 is not
-// mixed-content-blocked, so this works from https/GitHub too). elfldr downloads
-// and spawns pldmgr itself. The short delay only covers elfldr binding 9021.
-function autoload_pldmgr() {
-  const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(PAYLOAD_URL);
-  logger.info(`via elfldr: ${dest}`);
-  setTimeout(() => {
-    try {
-      window.location.href = dest;
-    } catch (e) {
-      logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
-    }
-  }, 400);
-}
-//#endregion
-
 //#region Bootstrap
 async function main() {
   await load_script('src/core.js');
@@ -196,69 +99,65 @@ async function main() {
     return;
   }
 
-  logger.info(`Detected PS5 firmware ${FW_VERSION} — supported. @${elapsed().toFixed(0)} ms`);
-
-  // userland.js depends only on core.js and carries is_jailbroken(), so it loads
-  // first: a console already rooted this boot skips the whole chain.
-  await load_script('src/userland.js');
-  let already = false;
-  try {
-    already = is_jailbroken();
-  } catch (ignore) {}
-  if (already) {
-    logger.info(`already jailbroken @${elapsed().toFixed(0)} ms — chain skipped`);
-    show_success();
-    set_status('Jailbroken');
-    return autoload_pldmgr();
-  }
+  logger.info(`Detected PS5 firmware ${FW_VERSION} — supported.`);
 
   await load_script(`src/firmware/offsets/${FW_VERSION}.js`);
   if (typeof OFFSETS === 'undefined' || OFFSETS.firmware !== FW_VERSION) {
-    throw Object.assign(new Error(`Offsets do not match firmware ${FW_VERSION}`), { code: 'E_OFF' });
+    throw new Error(`Offsets do not match firmware ${FW_VERSION}`);
   }
   if (OFFSETS.calibrated === false) {
     logger.info(`offsets: placeholder values for ${FW_VERSION}`);
   }
-
   await load_script(`src/firmware/calibration/${FW_VERSION}.js`);
   if (typeof GEOMETRY === 'undefined' || GEOMETRY.firmware !== FW_VERSION) {
-    throw Object.assign(new Error(`Calibration does not match firmware ${FW_VERSION}`), { code: 'E_OFF' });
+    throw new Error(`Calibration does not match firmware ${FW_VERSION}`);
   }
   if (!GEOMETRY.calibrated) {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
-
-  // Definition-only, mutually independent: one RTT instead of seven serial ones.
+  await load_script('src/firmware/impl.js');
+  await load_script('src/webkit/arw.js');
   const bootScript = /(?:\?|&)(?:full|debug|slow)=1\b/.test(window.location.search)
-    ? 'src/native/boot.original.js'
-    : 'src/native/boot.fast.js';
-
-  await Promise.all([
-    load_script('src/firmware/impl.js'),
-    load_script('src/webkit/arw.js'),
-    load_script(bootScript),
-    load_script('src/native/rop.js'),
-    load_script('src/native/call.js'),
-    load_script('src/native/arena.js'),
-    load_script('src/webkit/fontranges-entry.js'),
-  ]);
-
-  // Payload warm-up runs alongside the chain; elfldr only needs the bytes.
-  const elf = fetch_payload(PAYLOAD_URL).catch(() => null);
+ ? 'src/native/boot.original.js'
+ : 'src/native/boot.fast.js';
+ await load_script(bootScript);
+  await load_script('src/native/rop.js');
+  await load_script('src/native/call.js');
+  await load_script('src/native/arena.js');
+  await load_script('src/userland.js');
+  await load_script('src/webkit/fontranges-entry.js');
 
   const result = await fontranges_main();
 
   if (!result.ok) {
-    throw Object.assign(new Error(`verdict: ${result.verdict}`), { code: classify(result.verdict) });
+    logger.error(`verdict: ${result.verdict}`);
+    return;
   }
 
   show_success();
-  logger.info(`pid = ${result.verdict} @${elapsed().toFixed(0)} ms`);
+  logger.info(`pid = ${result.verdict}`);
 
-  logger.info('');
-  logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
-  await elf;
-  autoload_pldmgr();
+  // Chain is done and elfldr is up on 127.0.0.1:9021. Auto-load the Payload
+  // Manager the same way the working button does: a TOP-LEVEL NAVIGATION to
+  // elfldr's ?uri endpoint (NOT XHR -- a navigation to http://127.0.0.1 is not
+  // mixed-content-blocked, so this works from https/GitHub too). elfldr
+  // downloads + spawns pldmgr itself. We wait a moment so elfldr has bound 9021.
+  try {
+    // NOTE: must be an UNCOMPRESSED host. GitHub Pages (and many CDNs) gzip
+    // this .elf (Content-Encoding: gzip), which elfldr's sceHttp fetch cannot
+    // handle -- it mallocs Content-Length (the COMPRESSED size) and reads gzip
+    // bytes, so the ELF is corrupt/truncated. raw.githubusercontent.com serves
+    // it raw: application/octet-stream, real Content-Length, no gzip, 200 direct
+    // (no redirect). Change the owner/repo/branch here if you fork or rename.
+    const pmUrl = 'https://raw.githubusercontent.com/BreadJS/elnino/main/payloads/pldmgr_v0.6.6.elf';
+    const dest = 'http://127.0.0.1:9021/?uri=' + encodeURIComponent(pmUrl);
+    logger.info('');
+    logger.info('=== Jailbreak complete — loading PS5 Payload Manager v0.6.6 now… ===');
+    logger.info(`via elfldr: ${dest}`);
+    setTimeout(() => { try { window.location.href = dest; } catch (e) {} }, 3000);
+  } catch (e) {
+    logger.error(`pldmgr autoload: ${(e && e.message) || e}`);
+  }
 }
 //#endregion
 
@@ -298,4 +197,4 @@ function show_success() {
 }
 //#endregion
 
-attempt(main).catch((error) => logger.error((error && error.stack) || error));
+main().catch((error) => logger.error((error && error.stack) || error));
