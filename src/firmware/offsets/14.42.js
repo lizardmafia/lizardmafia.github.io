@@ -20,10 +20,10 @@ const OFFSETS = {
   wk_ret: 0x2bc4,                    // c3
   wk_capture: 0x2bc4,                // ret doubles as a capture slot
   wk_pop_rax_ret: 0x2bc3,            // 58 c3
-  wk_pop_rdi_ret: 0x26d19,
-  wk_pop_rsi_ret: 0xdaa,
-  wk_pop_rdx_ret: 0x90362,
-  wk_pop_rcx_ret: 0x49797,
+  wk_pop_rdi_ret: 0x2bbf,
+  wk_pop_rsi_ret: 0x2bc0,
+  wk_pop_rdx_ret: 0x2bc1,
+  wk_pop_rcx_ret: 0x2bc2,
   wk_store_rax_ret: 0x413da,         // 48 89 07 c3
 
   // ── PATTERN: overwritten by gadgets.js at load, literal is a ret ──
