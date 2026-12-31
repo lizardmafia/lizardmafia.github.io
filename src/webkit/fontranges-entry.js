@@ -28,8 +28,9 @@ const FR_FUNCTION_AP_RVA = FR_IS_1440 ? 0x031626f0 : FR_IS_1400 ? 0x0314c8f0 : 0
 const FR_ZERO_SCAN_OFF = 0x320;
 
 const fr_ctx = [];
-const fr_keep = [];
+const fr_keep = null;
 const fr_spray = [];
+fr_spray.length = 0;
 const fr_plan = [];
 const fr_cache = new Map();
 
