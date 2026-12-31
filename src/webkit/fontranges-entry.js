@@ -5,7 +5,7 @@ const FR_MAX_CYCLES = 256;
 // Rolling window of forge sprays kept alive; older ones are only needed for
 // their own P45 cycle. Keeping all ~160 cycles alive retained 100+ MB and
 // pushed WebContent into OOM once donor pages were mapped later.
-const FR_SPRAY_KEEP = 8;
+const FR_SPRAY_KEEP = 5;
 // Per-firmware constants. The 14.00 values were measured on a retail 14.00
 // console (2026-12-22) relative to the module base leaked by the corrupted
 // object's vtable; that base was cross-confirmed by two independent
