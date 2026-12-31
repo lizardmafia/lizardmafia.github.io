@@ -115,6 +115,8 @@ async function main() {
   if (!GEOMETRY.calibrated) {
     logger.info(`geometry: placeholder values for ${FW_VERSION}`);
   }
+  await load_script('src/firmware/derive.js');
+  const text_ceiling = derive(OFFSETS);
   await load_script('src/firmware/impl.js');
   await load_script('src/webkit/arw.js');
   await load_script('src/native/boot.fast.js');
