@@ -8,7 +8,7 @@
 //   libkernel separate module, own base — exempt from the window
 // wk_function_slot2 is text: it is the pointer *stored* in slot 2, while the
 // slot itself (wk_function_ap + 2×8) is the data-side address.
-const TEXT_FLOOR = 0x1000;
+const TEXT_FLOOR = 0x100;
 const TAIL_SLACK = 0x17de2;   // 14.23 tail slack to section end
 const VT_SLOTS    = 0x288;    // 81 virtuals × 8, class constant
 const GOT_ERRNO   = 0x2950;
