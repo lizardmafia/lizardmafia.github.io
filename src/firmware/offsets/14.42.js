@@ -1,4 +1,4 @@
-// P12FD_FGETFL_MISS
+// P12FD_ENTRY_MISS
 // PS5 firmware 14.42 offsets, measured on retail 14.40.
 // The kernel is shared with 14.42 and libkernel_web keeps its offsets.
 // Pops are independently measured single gadgets. wk_mov_*, r8/r9 and rsp are
