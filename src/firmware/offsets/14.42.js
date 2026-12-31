@@ -14,20 +14,20 @@ const OFFSETS = {
   wk_fake_client_vtable: 0x3265948,
   wk_pivot: 0x2acc47e,
 
-  wk_ret: 0x2bc3,                    // c3
-  wk_capture: 0x2bc3,             // c3, doubles as a capture slot
+  wk_ret: 0xc3,                    // c3
+  wk_capture: 0xc3,             // c3, doubles as a capture slot
   wk_pop_rax_ret: 0x58c3,            // 58 c3
   wk_pop_rdi_ret: 0x5fc3,            // 5f c3
   wk_pop_rsi_ret: 0x5ec3,            // 5e c3
   wk_pop_rdx_ret: 0x5ac3,            // 5a c3
   wk_pop_rcx_ret: 0x59c3,            // 59 c3
-  wk_pop_r8_ret: 0x4158c3,             // ret-slide, 41 58 c3
-  wk_pop_r9_ret: 0x4159c3,             // ret-slide, 41 59 c3
+  wk_pop_r8_ret: 0x58c3,             // ret-slide, 41 58 c3
+  wk_pop_r9_ret: 0x59c3,             // ret-slide, 41 59 c3
   wk_pop_rsp_ret: 0x5cc3,         // pivot, 5c c3
-  wk_store_rax_ret: 0x488b07c3,         // 48 89 07 c3
-  wk_mov_rax_ptr_rdi: 0x488b07c3,        // ret-slide, 48 8b 07 c3
-  wk_mov_rdi_rax: 0x4889c7c3,            // ret-slide, 48 89 c7 c3
-  wk_mov_rdx_rax: 0x4889c2c3,            // ret-slide, 48 89 c2 c3
+  wk_store_rax_ret: 0x07c3,         // 48 89 07 c3
+  wk_mov_rax_ptr_rdi: 0x07c3,        // ret-slide, 48 8b 07 c3
+  wk_mov_rdi_rax: 0xc7c3,            // ret-slide, 48 89 c7 c3
+  wk_mov_rdx_rax: 0xc2c3,            // ret-slide, 48 89 c2 c3
 
   wk_errno_got: 0x336a3c0,
   wk_strerror_got: 0x336a3e0,
