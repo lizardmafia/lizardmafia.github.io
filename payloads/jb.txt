@@ -1,2 +1,2 @@
 Installer.elf is also made stable its a webkit autoloader.
-byepervisor_reborn.elf needs testing.
+byepervisor_reborn.elf needs testing, gives a kernel panic atm.
