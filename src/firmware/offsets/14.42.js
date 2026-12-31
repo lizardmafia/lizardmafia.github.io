@@ -14,8 +14,8 @@ const OFFSETS = {
   wk_fake_client_vtable: 0x3265948,
   wk_pivot: 0x2acc47e,
 
-  wk_ret: 0xc3,                    // c3
-  wk_capture: 0xc3,             // c3, doubles as a capture slot
+  wk_ret: 0x2bc3,                    // c3
+  wk_capture: 0x2bc3,             // c3, doubles as a capture slot
   wk_pop_rax_ret: 0x58c3,            // 58 c3
   wk_pop_rdi_ret: 0x5fc3,            // 5f c3
   wk_pop_rsi_ret: 0x5ec3,            // 5e c3
