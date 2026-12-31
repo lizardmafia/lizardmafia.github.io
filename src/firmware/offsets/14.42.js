@@ -33,7 +33,7 @@ const OFFSETS = {
   wk_ret: 0x2bc4,                    // c3
   wk_pop_rax_ret: 0x2bc3,            // 58 c3
   wk_pop_rdi_ret: 0x26d19,           // 5f c3
-  wk_pop_rsi_ret: 0x2acc459,         // 5e c3, epilogue slot 6 of 10 (was 0xdaa stub)
+  wk_pop_rsi_ret: 0x2bc3,         // 5e c3, epilogue slot 6 of 10 (was 0xdaa stub)
   wk_pop_rdx_ret: 0x90362,           // 5a c3
   wk_pop_rcx_ret: 0x49797,           // 59 c3
   wk_pop_r8_ret: 0x2acc461,          // 41 58 c3
