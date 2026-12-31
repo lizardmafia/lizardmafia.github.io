@@ -1,11 +1,11 @@
-// PS5 firmware 14.40 offsets, measured on retail 14.40.
-// The kernel is shared with 14.23 and libkernel_web keeps its offsets.
+// PS5 firmware 14.42 offsets, measured on retail 14.40.
+// The kernel is shared with 14.42 and libkernel_web keeps its offsets.
 // The fast path does not use capture, r8/r9, rsp or mov gadgets; those
 // entries hold wk_ret until measured.
 
-//#region 14.40
+//#region 14.42
 const OFFSETS = {
-  firmware: '14.40',
+  firmware: '14.42',
   calibrated: true,
 
   wk_client_ap: 0x3265bd0,
@@ -14,8 +14,8 @@ const OFFSETS = {
   wk_function_slot2: 0x7efd70,
   wk_fake_client_vtable: 0x3265948,
   wk_pivot: 0x2acc47e,
-  wk_capture: 0x2bc4,
-  wk_ret: 0x2bc4,
+  wk_capture: 0x2bc3,
+  wk_ret: 0x2bc3,
   wk_pop_rax_ret: 0x2bc3,
   wk_pop_rdi_ret: 0x26d19,
   wk_pop_rsi_ret: 0xdaa,
